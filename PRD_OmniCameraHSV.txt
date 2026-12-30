@@ -1,0 +1,146 @@
+PRD | VISION BUILDER DENGAN FRAME RGB LANGSUNG
+Draf v0.2 • 10 Desember 2026 • Package ROS 2: package_vision
+
+1. INFORMASI MODUL & RUANG LINGKUP
+------------------------------------------------------------------------
+Tujuan   Mendeteksi Earth Block biru, Earth Block merah, dan Sky Block
+         dalam bidang pandang kamera serta melaporkan posisinya dalam piksel.
+Pemakai  Tim vision menguji modul. Tim kontrol menerima observasi per frame.
+
+Kamera berasal dari perangkat omni 360° dan dipakai langsung tanpa cermin
+cembung. Cakupan pengamatan mengikuti lensa dan pemasangan pada Builder.
+Versi pertama memakai segmentasi YOLOv8s-seg melalui OpenVINO, verifikasi
+warna HSV per objek, dan publikasi observasi 2D melalui ROS 2.
+RealSense, jarak metrik, status siap genggam, dan perintah gerak ditunda.
+Deteksi Transfer Area kuning diusulkan sebagai opsi setelah uji blok.
+
+2. KEBUTUHAN FUNGSIONAL (VISION REQUIREMENTS)
+------------------------------------------------------------------------
+P0 wajib untuk versi pertama. P1 membantu kalibrasi. P2 bersifat opsional.
+
+VR-01  P0  Terima gambar langsung atau rekaman melalui topik yang sama.
+           Proses frame warna utuh. Petakan kotak dan mask keluaran model
+           kembali ke resolusi frame sumber.
+VR-02  P0  Jalankan model pada citra berwarna. Baca ID dan nama kelas
+           dari metadata. Ekspor saat ini menggunakan ID 0 eart_block_biru,
+           ID 1 eart_block_merah, dan ID 2 skyblock.
+VR-03  P0  Hitung proporsi merah dan biru di dalam mask tiap objek.
+           Sebagai nilai awal, dua warna masing-masing >=15% mendukung Sky.
+           Satu warna >=30% dan warna lawan <8% mendukung Earth sesuai warna.
+           Simpan label asli YOLO. Jika mask terlalu kecil atau bukti ambigu,
+           pertahankan label asli. Uji risiko Sky terlihat satu warna dan
+           dua Earth berdampingan terlihat sebagai objek dua warna.
+VR-04  P0  Laporkan kotak dan centroid setiap objek dalam piksel. Bedakan
+           satu Sky Block dua warna dari dua Earth Block yang bersentuhan.
+VR-05  P1  Tampilkan kontur mask, centroid, label awal dan akhir, serta
+           proporsi merah dan biru. Simpan ambang HSV di konfigurasi.
+VR-06  P2  Jika tim memerlukan Transfer Area, uji kontur kuning sebagai
+           observasi terpisah. Penerimaan versi pertama memakai VR-01–04.
+
+3. SPESIFIKASI INPUT & KONDISI LINGKUNGAN
+------------------------------------------------------------------------
+Input ROS 2 berupa sensor_msgs/Image yang dapat dikonversi ke BGR8.
+Jenis optik, resolusi, FPS aktual, tinggi pemasangan, area yang tertutup
+bodi, serta rentang jarak kerja dicatat dari kamera pada robot.
+
+Frame contoh dari pengguna menjadi acuan tampilan RGB 2D. Ukur cakupan
+aktual setelah pemasangan. Estimasi arah dalam derajat merupakan opsi
+lanjutan setelah kalibrasi lensa dan orientasi terhadap robot.
+Uji di bawah lampu lapangan, bayangan, pantulan, serta saat robot berputar.
+
+4. TARGET PERFORMA & METRIK (KPI)
+------------------------------------------------------------------------
+Sasaran berikut adalah usulan awal untuk uji kelayakan pada NUC i3.
+Nilai akhir disepakati dengan tim kontrol setelah pengukuran awal dan
+sebelum evaluasi pada rekaman uji terpisah.
+
+Metrik                  Sasaran awal dan cara ukur
+Recall dan precision    Masing-masing >=90% per kelas pada blok terlihat
+                        di rentang kerja. Cocokkan prediksi dan anotasi
+                        satu-ke-satu dengan IoU mask >=0,50 di citra sumber.
+Galat centroid (px)     Untuk setiap pasangan yang cocok, ukur jarak
+                        Euclidean ke centroid mask anotasi di frame asli.
+                        Laporkan median dan p95 pada resolusi uji. Sepakati
+                        toleransi piksel dengan tim kontrol sebelum evaluasi.
+Jumlah objek per frame  Pada skenario statis dengan objek terlihat jelas,
+                        satu Sky menghasilkan satu deteksi Sky. Dua Earth
+                        menghasilkan dua deteksi sesuai warna fisiknya.
+                        Laporkan jumlah frame benar per skenario.
+Kecepatan & latensi     >=10 hasil frame/detik dan latensi p95 <=150 ms
+                        dari timestamp akuisisi sampai publikasi pada jam
+                        tersinkron. Catat resolusi, CPU,
+                        RAM, dan status debug bersama setiap hasil uji.
+
+5. ARSITEKTUR SOFTWARE & KOMPUTASI
+------------------------------------------------------------------------
+Target awal mengikuti proyek vision Builder: ROS 2 Jazzy, C++, OpenCV,
+OpenVINO CPU pada Intel NUC i3. Konfirmasi spesifikasi unit uji saat tersedia.
+
+Frame RGB → letterbox 640 × 640 → YOLOv8s-seg → kotak dan mask di frame asli
+          → HSV per mask → kelas akhir dan centroid → publikasi ROS 2.
+
+Gunakan package_vision/models/{best.xml,best.bin,metadata.yaml} sebagai
+satu ekspor. Pasang ketiganya pada direktori share package dan izinkan
+override lokasi model. Periksa metadata dan dimensi tensor ketika startup.
+Model saat ini menerima 1×3×640×640 dan menghasilkan tensor prediksi
+1×39×8400 serta prototipe mask 1×32×160×160.
+
+Gunakan predictor dan algoritme HSV pada segment_vision proyek Robocon
+sebagai referensi implementasi. Simpan skala dan padding letterbox untuk
+mengembalikan kotak dan mask ke frame asli sebelum menghitung warna.
+Mask yang terlalu kecil atau kosong mempertahankan label YOLO.
+
+6. KONTRAK DATA & INTEGRASI (I/O INTERFACE)
+------------------------------------------------------------------------
+Kontrak usulan untuk implementasi ROS 2.
+
+Masuk   /omni/image_raw       sensor_msgs/Image, nama dapat di-remap.
+Keluar  /omni/detections      Daftar deteksi per frame, termasuk daftar
+                              kosong ketika gambar valid tanpa objek.
+Debug   /omni/debug_image     sensor_msgs/Image, opsional untuk operator.
+
+Pesan daftar memuat header gambar sumber dan array objek. Setiap objek
+memuat ID dan nama kelas akhir, ID kelas asli, confidence YOLO asli,
+kotak (x, y, lebar, tinggi), dan centroid (u_px, v_px). Semua koordinat
+memakai piksel frame asli, dengan titik asal di kiri atas, u bertambah
+ke kanan dan v ke bawah. Kotak dimulai dari sudut kiri atasnya. Hitung
+centroid dari mask. Jika mask kosong, gunakan pusat kotak sebagai cadangan
+dan tandai sumber titik agar konsumen dapat membedakannya.
+
+Contoh satu elemen array objek dalam JSON
+{"class_id":1,"class_name":"eart_block_merah","original_class_id":2,
+ "confidence":0.87,"bbox_px":{"x":380,"y":180,"width":80,"height":70},
+ "u_px":420.0,"v_px":215.0,"centroid_source":"mask"}
+
+Saat kamera terputus,
+beri diagnostik input terhenti dan hentikan publikasi deteksi sampai ada
+frame baru. Konsumen memeriksa usia timestamp. Jika model atau metadata
+gagal dimuat, tampilkan path dan alasan kegagalan saat startup.
+
+7. DATASET & KRITERIA PENGUJIAN (VALIDATION)
+------------------------------------------------------------------------
+Tahap 1 — Akuisisi dan anotasi
+Rekam tiap kelas di tengah dan tepi frame pada beberapa jarak. Sertakan
+lapangan kosong, pantulan, blok sebagian tertutup, serta Sky dengan satu
+dan dua warna terlihat. Rekam satu Sky dua warna dan dua Earth merah-biru
+dalam susunan bertumpuk dan berdampingan. Catat susunan fisik saat merekam.
+Beri satu anotasi mask per blok fisik. Gunakan sesi terpisah untuk
+menyetel ambang dan mengevaluasi hasil.
+
+Tahap 2 — Uji statis dengan rekaman
+Verifikasi ketiga file model dapat dimuat. Bandingkan precision, recall,
+dan matriks kesalahan per kelas sebelum dan sesudah HSV pada frame yang
+sama. Periksa jumlah objek per frame dan galat centroid. Periksa overlay
+pada citra persegi panjang untuk menguji pengembalian koordinat letterbox.
+
+
+Tahap 3 — Uji dinamis pada robot
+Putar robot saat satu dan beberapa blok terlihat. Ukur KPI pada komputer
+target dengan beban operasi yang representatif. Putuskan lalu sambungkan
+kamera untuk memeriksa status input serta timestamp frame pertama yang
+pulih. Uji juga frame kosong tanpa objek serta metadata yang tidak cocok.
+
+Penerimaan
+Tim meninjau VR-01–04, hasil KPI yang disepakati, serta contoh kesalahan
+per kelas pada sesi evaluasi. Catat konfigurasi kamera, model, ambang HSV,
+dan resolusi input yang menghasilkan angka tersebut agar uji dapat diulang.

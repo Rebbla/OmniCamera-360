@@ -1,0 +1,9 @@
+Issue OmniCameraHSV
+Yang terjadi setelah di test baru 1 kali coba sudah mendapatkan issue 
+
+#1 Botol dianggap Blok Yolo
+ini terjadi jika saya memakai botol warna biru dan dia kadang masih terdeteksi block, padahl sudah di ada masking hsv
+#2 HSV Kuning
+hsv ini digunakan untuk masking hsv di transfer area untuk mereset counting atau reset posisi namun itu nnti
+#3 FPS Masih Turun
+FPS yang sekarang sudah naik ke 30 namun yang terjadi jika sudah terdeteksi dia turun menjadi 20an gitu, dan untuk latensi nya itu masih lambat banget cuda FP16 nya

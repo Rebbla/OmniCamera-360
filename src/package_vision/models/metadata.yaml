@@ -1,0 +1,27 @@
+description: Ultralytics YOLOv8s-seg model trained on C:\Users\pilja\OneDrive\Documents\Data
+  block merah biru sky\dataset\data.yaml
+author: Ultralytics
+date: '2026-11-27T14:57:56.339095+07:00'
+version: 8.4.192
+license: AGPL-3.0 License (https://ultralytics.com/license)
+docs: https://docs.ultralytics.com
+stride: 32
+task: segment
+head: Segment
+batch: 1
+imgsz:
+- 640
+- 640
+names:
+  0: eart_block_biru
+  1: eart_block_merah
+  2: skyblock
+args:
+  data: null
+  batch: 1
+  fraction: 1.0
+  quantize: null
+  nms: null
+  dynamic: false
+channels: 3
+end2end: false
